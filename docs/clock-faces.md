@@ -108,7 +108,8 @@ Every face is a style over the same instrument. Keep these the same on every fac
 - **The characters' shapes.** Silhouette and eyes come from `token_tv/assets/`; a face may
   recolour or treat a mascot, never redraw its shape.
 - **What the numbers mean.** Used % (not remaining), the window names `5H` / `WK` / `BUD`,
-  the reset time, `OLD` / `LOGIN`, and a dash for a missing reading.
+  the reset time, `OLD` / `LOGIN`, and a dash for a missing reading. Panel copies Claude's
+  own usage panel, so its Claude block says `Session (5hr)` / `Weekly (7 day)` instead.
 - **The gauge.** Ten 10% cells, with the levels changing at 50, 80 and 90%.
 - **Who is who.** Each account's label, and Claude, Codex, Grok, Copilot, Antigravity in that order.
 
