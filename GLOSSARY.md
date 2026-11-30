@@ -1,0 +1,38 @@
+# TokenTV
+
+TokenTV draws AI usage limits as pictures on a computer and shows them on a GeekMagic desk clock that keeps its stock firmware.
+
+## Language
+
+### The clock's screen
+
+**Clock**:
+The GeekMagic SmallTV desk clock (SD_PRO or Ultra) running its stock firmware.
+
+**Theme**:
+One of the screens the clock's firmware draws, chosen on its settings page (Weather Clock Today, Photo Album, Time Style 1, ...).
+_Avoid_: face (that is TokenTV's drawing), page
+
+**Clock page**:
+A theme other than the Photo Album, drawn by the clock itself, so its time stays right while the computer sleeps.
+_Avoid_: home screen, time face
+
+**Usage page**:
+The Photo Album theme showing the one picture TokenTV uploaded.
+
+**Rotation**:
+The clock's own Auto Switch taking turns between a clock page and the usage page at a fixed interval, which TokenTV joins instead of holding the screen.
+_Avoid_: slideshow (the album's autoplay between photos), carousel
+
+**Face**:
+One way of drawing usage into a 240×240 picture, such as Arcade.
+_Avoid_: theme, skin
+
+### Readings
+
+**Used**:
+The share of a limit's window already spent, as Claude's own usage panel shows it.
+
+**Left**:
+The share of a limit's window still available (100 − Used), as Arcade's battery shows it.
+_Avoid_: remaining

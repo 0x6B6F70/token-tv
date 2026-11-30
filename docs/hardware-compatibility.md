@@ -113,6 +113,16 @@ TokenTV then records that there was no saved theme, switches to the Photo Album 
 puts autoplay back but leaves the theme alone. Pick a theme on the clock's settings page afterwards if you
 want a different one.
 
+## Sharing the screen with the clock's own time (SmallTV-Ultra)
+
+The Ultra's settings page has **Auto Switch Themes**: tick a clock theme (Weather Clock Today, say) and Photo Album, set
+the interval (20 s works) and save. While Auto Switch is on with the Photo Album in its list (`/theme_list.json`),
+TokenTV uploads and selects its picture and turns the album's autoplay off, but never switches the theme: the clock keeps
+taking turns, and its time stays right while the computer sleeps. `token-tv run --restore-display` then puts back
+autoplay and the album interval only. Turn Auto Switch off and TokenTV holds the screen as before. `/app.json` keeps reporting the theme picked
+by hand while the screen turns, so it cannot tell which page is showing. Checked on one Ultra-V9.0.54
+([fork ticket](https://github.com/0x6B6F70/token-tv/issues/2)); why: [ADR 0001](adr/0001-share-the-screen-with-the-clock.md).
+
 ## Not verified
 
 - Other GeekMagic models, SmallTV Pro, and clones that look the same. A similar case is not evidence

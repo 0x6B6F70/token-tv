@@ -1,0 +1,3 @@
+# Share the screen with the clock's own Auto Switch
+
+The owner wants the clock's time on screen as well as the usage picture. The stock firmware's Auto Switch takes turns between a clock page and the Photo Album, and TokenTV stops forcing the Photo Album while it sees Auto Switch on with the album in its list. We chose this over drawing the time into TokenTV's picture and over flashing open firmware. The clock keeps its own time, so the time stays right while the computer sleeps, and no picture is rewritten every minute. A drawn time would freeze on a wrong value when the computer sleeps and would write the clock's flash 1,440 times a day. New firmware would mean opening the case and risking the clock.
