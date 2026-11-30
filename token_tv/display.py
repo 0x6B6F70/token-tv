@@ -27,7 +27,7 @@ BRAND = {'claude': ('#d97757',), 'codex': ('#2f3aa8', '#9aa0ff'), 'grok': ('#f2f
          'copilot': ('#36d8b4', '#1fa7e2', '#2563eb'), 'antigravity': ('#e77345', '#94c45f', '#4f83f2')}
 FONT_MAIN = '/usr/share/fonts/truetype/dejavu/DejaVuSans'
 FONT_NUMBERS = '/usr/share/fonts/truetype/dejavu/DejaVuSansMono'
-STYLES = ('pixel', 'digital', 'neon', 'retro', 'hud', 'space', 'gameboy', 'arcade', 'retro-dual', 'survival')
+STYLES = ('pixel', 'digital', 'neon', 'retro', 'hud', 'space', 'gameboy', 'arcade', 'retro-dual', 'survival', 'panel')
 # Gauge-only levels; labels/percentages always use TEXT, logos retain provider ink.
 GAUGE_LEVELS = ((50, '#76a99a'), (80, '#93c9b9'), (90, '#d1b275'), (101, '#d8877e'))
 STATUS = {'loading': 'WAIT', 'auth_required': 'LOGIN', 'identity_mismatch': 'CHECK',
@@ -54,8 +54,8 @@ def has_reading(row):
     return row['status'] in ('ok', 'stale') and bool(row['windows'])
 
 
-def overview_rows(snapshot):
-    """Each account gets its own row, at most four: working ones first, then the fullest, then setup order.
+def overview_rows(snapshot, limit=MAX_ROWS):
+    """Each account gets its own row, at most `limit` (four): working ones first, then the fullest, then setup order.
 
     The chosen rows keep service order (Claude, Codex, Grok) and setup order within a service, so a row
     does not jump about when another account's usage passes it. Accounts without a reading only fill
@@ -75,7 +75,7 @@ def overview_rows(snapshot):
         provider = accounts[i]['provider']
         return PROVIDERS.index(provider) if provider in PROVIDERS else len(PROVIDERS)
 
-    chosen = sorted(range(len(accounts)), key=rank)[:MAX_ROWS]
+    chosen = sorted(range(len(accounts)), key=rank)[:limit]
     return [accounts[i] for i in sorted(chosen, key=lambda i: (service(i), i))]
 
 

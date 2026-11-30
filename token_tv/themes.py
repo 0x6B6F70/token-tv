@@ -7,13 +7,14 @@ a two-tone gradient from its start colour to its tip (tokens.css lvl-*-2 → lvl
 import functools
 import math
 import random
+import time
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from token_tv.display import (
-    PROVIDER_INK, account_label, fit_text, mascot, overview_rows, quota_period, reading, row_shift, shown_windows,
-    slots, time_left,
+    BRAND, GAUGE_LEVELS, MAX_ROWS, OLD_INK, PROVIDER_INK, STATUS, account_label, fit_text, has_reading, mascot,
+    overview_rows, quota_period, reading, row_shift, shown_windows, slots, time_left,
 )
 
 WEB = Path(__file__).with_name('web')
@@ -773,5 +774,109 @@ def render_survival(snapshot):
     return render(snapshot)
 
 
+# Panel: Claude's own usage panel on the clock (Session (5hr) and Weekly (7 day), used and reset time), then one short
+# row per other account. The names are Claude's; the gauge is every face's ten cells in the shared level colours.
+PANEL_WINDOWS = (('5H', 'Session (5hr)'), ('WEEK', 'Weekly (7 day)'))
+PANEL_DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+PANEL_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+PANEL_ROWS = 3  # short rows under Claude's block; MAX_ROWS when there is no Claude account
+PANEL_INK, PANEL_DIM, PANEL_TRACK, PANEL_RULE = '#ececee', '#8d929b', '#2c3038', '#2a2d33'
+
+
+def panel_reset(resets_at, now):
+    """A reset as Claude's panel says it, in this computer's local time on a 24-hour clock: the time when it is
+    today, else the day and date too."""
+    if not resets_at:
+        return 'Resets --'
+    when, today = time.localtime(resets_at), time.localtime(now)
+    if when[:3] == today[:3]:
+        return f'Resets {when.tm_hour:02d}:{when.tm_min:02d}'
+    return (f'Resets {PANEL_DAYS[when.tm_wday]} {when.tm_mday} {PANEL_MONTHS[when.tm_mon - 1]} '
+            f'{when.tm_hour:02d}:{when.tm_min:02d}')
+
+
+def panel_used(value):
+    return None if value is None else max(0, min(100, value['used_percent']))
+
+
+def panel_content(snapshot, now=None):
+    """What the panel says, top to bottom. A Claude account in full (the first with a reading, else the first):
+    each of Claude's windows as (name, used %, old?, reset); then (label, [(window, used %)], old?, service, status
+    note) for the other accounts the other faces would pick, in service order. Used, never left; a missing reading
+    is None, never 0."""
+    now = time.time() if now is None else now
+    accounts = snapshot['accounts'] or {row['key']: row for row in overview_rows(snapshot)}  # placeholders
+    claudes = [key for key, row in accounts.items() if row['provider'] == 'claude']
+    key = next((key for key in claudes if has_reading(accounts[key])), claudes[0] if claudes else None)
+    first = None if key is None else accounts[key]
+    rest = {other: row for other, row in accounts.items() if other != key}
+    picked = overview_rows({'accounts': rest}, PANEL_ROWS if first else MAX_ROWS) if rest else []
+    full = None
+    if first is not None:
+        by_label = {value['label']: value for value in first['windows']}
+        lines = []
+        for label, name in PANEL_WINDOWS:
+            value = by_label.get(label)
+            lines.append((name, panel_used(value), bool(value) and first['status'] != 'ok',
+                          panel_reset(value.get('resets_at') if value else None, now)))
+        note = None if has_reading(first) else STATUS.get(first['status'], 'NO DATA')
+        full = {'label': account_label(first), 'note': note, 'lines': lines}
+    rows = []
+    for row in picked:
+        wins = shown_windows(row, 1)
+        rows.append((account_label(row), [(quota_period(value), panel_used(value)) for value in wins],
+                     bool(wins) and row['status'] != 'ok', row['provider'],
+                     None if has_reading(row) else STATUS.get(row['status'], 'NO DATA')))
+    return {'full': full, 'rows': rows}
+
+
+def panel_ink(provider):
+    """The lightest of a service's own colours, so its name reads on the dark panel."""
+    colours = BRAND.get(provider, (PANEL_INK,))
+    return max(colours, key=lambda c: sum(w * v for w, v in zip((.30, .59, .11), rgb(c))))
+
+
+def panel_levels(used):
+    level = next(colour for upper, colour in GAUGE_LEVELS if (used or 0) < upper)
+    return level, level
+
+
+def render_panel(snapshot):
+    content = panel_content(snapshot)
+    cv = Canvas('#17181b')
+    sans = lambda size, weight: face('manrope.ttf', size, weight)
+    percent = lambda used: '--' if used is None else f'{round(used)}%'
+    full, top = content['full'], 14
+    if full:
+        note = full['note']
+        cv.spaced((12, 10), full['label'], sans(12, 800), panel_ink('claude'), 1.2)
+        if note:
+            cv.text((228, 10), note, sans(11, 700), OLD_INK, anchor='ra')
+        for i, (name, used, old, reset) in enumerate(full['lines']):
+            y = 32 + i * 52
+            cv.text((12, y), name, sans(15, 600), PANEL_INK)
+            cv.text((228, y), percent(used), sans(15, 700), PANEL_DIM if old else PANEL_INK, anchor='ra')
+            if old:
+                width = cv.draw.textlength(percent(used), font=sans(15, 700))
+                cv.text((228 - width - 6, y + 3), 'OLD', sans(10, 800), OLD_INK, anchor='ra')
+            gauge(cv, (12, y + 23, 228, y + 29), used, panel_levels(used), gap=2, shape='round', radius=2,
+                  track=PANEL_TRACK, empty='#3b4049', stale=old)
+            cv.text((12, y + 34), reset, sans(11, 500), PANEL_DIM)
+        cv.draw.line((12, 140, 228, 140), fill=PANEL_RULE)
+        top = 150
+    for i, (label, windows, old, provider, note) in enumerate(content['rows']):
+        y = top + i * 28
+        values = '   '.join(f'{name} {percent(used)}' for name, used in windows) or note or 'NO DATA'
+        font = sans(13, 700)
+        width = cv.draw.textlength(values, font=font)
+        cv.text((228, y), values, font, PANEL_DIM if old or not windows else PANEL_INK, anchor='ra')
+        if old:
+            cv.text((228 - width - 6, y + 2), 'OLD', sans(10, 800), OLD_INK, anchor='ra')
+            width += cv.draw.textlength('OLD', font=sans(10, 800)) + 6
+        cv.text((12, y), fit_text(cv.draw, label, font, 228 - 12 - width - 10), font, panel_ink(provider))
+    return cv.finish()
+
+
 RENDERERS = {'digital': render_digital, 'neon': render_neon, 'retro': render_retro, 'hud': render_hud, 'gameboy': render_gameboy,
-             'retro-dual': render_retro_dual, 'survival': render_survival}
+             'retro-dual': render_retro_dual, 'survival': render_survival,
+             'panel': render_panel}
