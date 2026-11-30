@@ -259,20 +259,44 @@ class UltraDisplay(PhotoDisplay):
                                  {"Content-Type": "multipart/form-data; boundary=" + boundary})
         return {"file": name, "status": status, "bytes": len(image)}
 
+    def rotating(self):
+        """Whether the clock's own Auto Switch takes turns with the Photo Album (docs/adr/0001). The clock then owns the
+        theme: /app.json keeps reporting the theme picked by hand while the screen turns, so it cannot tell. A clock
+        without /theme_list.json, or one whose answer is not a rotation through the album, is not rotating."""
+        try:
+            _, raw = self.request("/theme_list.json")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            return False
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return False
+        if not isinstance(data, dict):
+            return False
+        themes = str(data.get("list", "")).split(",")
+        return (str(data.get("sw_en")) == "1" and len(themes) >= self.PHOTO_THEME
+                and themes[self.PHOTO_THEME - 1].strip() == "1")
+
     def activate(self, original, name=FILES[0]):
         # Stop the slideshow so the user's own photos never rotate in, select the album theme, show ours.
         # The image is chosen after the theme, as geekmagic-hacs does on the same firmware.
+        # In the clock's rotation the album gets its turn by itself: switching to it would take the screen.
         current = self.capture()
+        switch = current["theme"] != self.PHOTO_THEME and not self.rotating()
         if current["autoplay"]:
             self.request(f"/set?i_i={int(current['i_i'])}&autoplay=0")
-        if current["theme"] != self.PHOTO_THEME:
+        if switch:
             self.request(f"/set?theme={self.PHOTO_THEME}")
         self.request("/set?img=" + quote("/image/" + name, safe=""))
 
     def restore(self, original):
         # There is no known way to read the previously shown image, so only the album settings and theme return.
+        # In the clock's rotation the theme stays the clock's.
+        keep_theme = original["theme"] is None or self.rotating()
         self.request(f"/set?i_i={int(original['i_i'])}&autoplay={int(original['autoplay'])}")
-        if original["theme"] is not None:
+        if not keep_theme:
             self.request(f"/set?theme={int(original['theme'])}")
 
 

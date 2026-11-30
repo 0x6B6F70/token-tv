@@ -139,6 +139,8 @@ def ultra_clock(state, calls):
                 return self.reply({"theme": state["theme"]})
             if url.path == "/album.json":
                 return self.reply({"autoplay": state["autoplay"], "i_i": state["i_i"]})
+            if url.path == "/theme_list.json" and "theme_list" in state:  # Auto Switch, as Ultra-V9.0.54 reports it
+                return self.reply(state["theme_list"])
             if url.path == "/set":
                 for key, values in parse_qs(url.query).items():
                     state[key] = values[0] if key == "img" else int(values[0])
@@ -448,8 +450,9 @@ class UltraTests(unittest.TestCase):
             # Stop the slideshow, switch to the Photo Album theme, then point it at our image.
             start = len(self.calls)
             display.activate(original)
-            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/set?i_i=5&autoplay=0"),
-                                                  ("GET", "/set?theme=3"), ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
+                                                  ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?theme=3"),
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
             self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["img"]), (3, 0, "/image/tokentv.jpg"))
             # Already in the album with autoplay off: only the image changes.
             start = len(self.calls)
@@ -458,7 +461,8 @@ class UltraTests(unittest.TestCase):
 
             start = len(self.calls)
             display.restore(original)
-            self.assertEqual(self.calls[start:], [("GET", "/set?i_i=5&autoplay=1"), ("GET", "/set?theme=1")])
+            self.assertEqual(self.calls[start:], [("GET", "/theme_list.json"), ("GET", "/set?i_i=5&autoplay=1"),
+                                                  ("GET", "/set?theme=1")])
             self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["i_i"]), (1, 1, 5))
             self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "tokentv.jpg": b"EXACT-JPEG", "tokentv.gif": b"GIF89a-EXACT"})
             paths = [c[1] for c in self.calls]
@@ -475,14 +479,82 @@ class UltraTests(unittest.TestCase):
 
             start = len(self.calls)
             display.activate(original)
-            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/set?i_i=5&autoplay=0"),
-                                                  ("GET", "/set?theme=3"), ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
+                                                  ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?theme=3"),
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
             self.assertEqual((self.state["theme"], self.state["img"]), (3, "/image/tokentv.jpg"))
 
             # No theme was saved, so restoring puts autoplay back and does not invent a theme.
             start = len(self.calls)
             display.restore(original)
             self.assertEqual(self.calls[start:], [("GET", "/set?i_i=5&autoplay=1")])
+
+    def test_ultra_in_a_rotation_shows_ours_and_leaves_the_theme_to_the_clock(self):
+        # Seen on the owner's Ultra-V9.0.54: Auto Switch takes turns between Weather Clock Today and the Photo Album,
+        # while /app.json keeps reporting the theme picked by hand (1).
+        self.state["theme_list"] = {"list": "1,0,1,0,0,0,0", "sw_en": "1", "sw_i": "20"}
+        with serve(ultra_clock(self.state, self.calls)) as url:
+            display = open_display(url)
+            original = display.capture()
+            self.assertEqual(original, ULTRA_BACKUP)  # the saved backup is the same as without a rotation
+
+            start = len(self.calls)
+            display.activate(original)
+            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
+                                                  ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+            self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["img"]), (1, 0, "/image/tokentv.jpg"))
+
+            # Autoplay already off: only the picture changes.
+            start = len(self.calls)
+            display.activate(original, "tokentv.gif")
+            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.gif")])
+
+            # Restoring puts the album back and leaves the rotation's theme alone.
+            start = len(self.calls)
+            display.restore(original)
+            self.assertEqual(self.calls[start:], [("GET", "/theme_list.json"), ("GET", "/set?i_i=5&autoplay=1")])
+            self.assertEqual((self.state["theme"], self.state["autoplay"]), (1, 1))
+
+    def test_a_rotation_that_is_off_or_skips_the_album_is_no_rotation(self):
+        for theme_list in ({"list": "1,0,1,0,0,0,0", "sw_en": "0", "sw_i": "20"},  # Auto Switch off
+                           {"list": "1,1,0,0,0,0,1", "sw_en": "1", "sw_i": "10"},  # on, but the album is not in it
+                           {"list": "1", "sw_en": "1"}, {"sw_en": "1"}, "garbled", ["1,0,1"]):
+            with self.subTest(theme_list=theme_list):
+                state, calls = dict(self.state, theme_list=theme_list), []
+                with serve(ultra_clock(state, calls)) as url:
+                    display = UltraDisplay(url)
+                    display.activate(ULTRA_BACKUP)
+                    self.assertIn(("GET", "/set?theme=3"), calls)
+                    self.assertEqual(state["theme"], 3)
+                    start = len(calls)
+                    display.restore(ULTRA_BACKUP)
+                    self.assertEqual(calls[start:], [("GET", "/theme_list.json"), ("GET", "/set?i_i=5&autoplay=1"),
+                                                     ("GET", "/set?theme=1")])
+
+    def test_ultra_theme_list_errors_other_than_404_still_fail_before_any_change(self):
+        class Broken(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+            def do_GET(self):
+                calls.append(self.path)
+                if self.path == "/theme_list.json":
+                    self.send_response(500)
+                    self.end_headers()
+                    return
+                body = json.dumps({"/app.json": {"theme": 1}, "/album.json": {"autoplay": 1, "i_i": 5}}.get(self.path, "OK")).encode()
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body)
+        calls = []
+        with serve(Broken) as url:
+            with self.assertRaises(HTTPError) as raised:
+                UltraDisplay(url).activate(ULTRA_BACKUP)
+            self.assertEqual(raised.exception.code, 500)
+            self.assertFalse(any(path.startswith("/set") for path in calls))
+            with self.assertRaises(HTTPError):
+                UltraDisplay(url).restore(ULTRA_BACKUP)
+            self.assertFalse(any(path.startswith("/set") for path in calls))
 
     def test_ultra_app_json_errors_other_than_404_still_fail(self):
         with serve(answering(500, b"")) as url:
