@@ -145,6 +145,14 @@ def ultra_clock(state, calls):
                 for key, values in parse_qs(url.query).items():
                     state[key] = values[0] if key == "img" else int(values[0])
                 return self.reply("OK")
+            if url.path == "/delete":  # the clock's image page; a name it does not hold answers OK too (Ultra-V9.0.54)
+                if state.get("delete_fails") == "error":
+                    return self.reply({}, 500)
+                if state.get("delete_fails") == "no answer":
+                    self.close_connection = True
+                    return
+                state["files"].pop(parse_qs(url.query)["file"][0].removeprefix("/image/"), None)
+                return self.reply("OK")
             self.reply({}, 404)
         def do_POST(self):
             calls.append(("POST", self.path))
@@ -447,26 +455,32 @@ class UltraTests(unittest.TestCase):
             self.assertEqual(self.state["parts"], [("file", "tokentv.jpg", "image/jpeg", b"EXACT-JPEG"),
                                                    ("file", "tokentv.gif", "image/gif", b"GIF89a-EXACT")])
 
-            # Stop the slideshow, switch to the Photo Album theme, then point it at our image.
+            # Stop the slideshow, switch to the Photo Album theme, point it at our image, then remove our other one.
             start = len(self.calls)
             display.activate(original)
             self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
                                                   ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?theme=3"),
-                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg"),
+                                                  ("GET", "/delete?file=%2Fimage%2Ftokentv.gif")])
             self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["img"]), (3, 0, "/image/tokentv.jpg"))
+            self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "tokentv.jpg": b"EXACT-JPEG"})
             # Already in the album with autoplay off: only the image changes.
+            display.upload("tokentv.gif", b"GIF89a-EXACT")
             start = len(self.calls)
             display.activate(original, "tokentv.gif")
-            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/set?img=%2Fimage%2Ftokentv.gif")])
+            self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/set?img=%2Fimage%2Ftokentv.gif"),
+                                                  ("GET", "/delete?file=%2Fimage%2Ftokentv.jpg")])
 
             start = len(self.calls)
             display.restore(original)
             self.assertEqual(self.calls[start:], [("GET", "/theme_list.json"), ("GET", "/set?i_i=5&autoplay=1"),
                                                   ("GET", "/set?theme=1")])
             self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["i_i"]), (1, 1, 5))
-            self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "tokentv.jpg": b"EXACT-JPEG", "tokentv.gif": b"GIF89a-EXACT"})
+            self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "tokentv.gif": b"GIF89a-EXACT"})  # the owner's kept
             paths = [c[1] for c in self.calls]
-            self.assertFalse(any(word in p for p in paths for word in ("delete", "clear", "reset", "reboot", "update")))
+            self.assertFalse(any(word in p for p in paths for word in ("clear", "reset", "reboot", "update")))
+            self.assertTrue(all(p in ("/delete?file=%2Fimage%2Ftokentv.gif", "/delete?file=%2Fimage%2Ftokentv.jpg")
+                                for p in paths if "delete" in p))  # only ever our own
 
     def test_new_ultra_without_app_json_is_backed_up_shown_and_left_on_the_album(self):
         # Seen on a new Ultra-V9.0.54 unit: /app.json is 404 until the theme is changed once.
@@ -481,7 +495,8 @@ class UltraTests(unittest.TestCase):
             display.activate(original)
             self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
                                                   ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?theme=3"),
-                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.jpg"),
+                                                  ("GET", "/delete?file=%2Fimage%2Ftokentv.gif")])
             self.assertEqual((self.state["theme"], self.state["img"]), (3, "/image/tokentv.jpg"))
 
             # No theme was saved, so restoring puts autoplay back and does not invent a theme.
@@ -501,20 +516,59 @@ class UltraTests(unittest.TestCase):
             start = len(self.calls)
             display.activate(original)
             self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
-                                                  ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?img=%2Fimage%2Ftokentv.jpg")])
+                                                  ("GET", "/set?i_i=5&autoplay=0"), ("GET", "/set?img=%2Fimage%2Ftokentv.jpg"),
+                                                  ("GET", "/delete?file=%2Fimage%2Ftokentv.gif")])
             self.assertEqual((self.state["theme"], self.state["autoplay"], self.state["img"]), (1, 0, "/image/tokentv.jpg"))
 
             # Autoplay already off: only the picture changes.
             start = len(self.calls)
             display.activate(original, "tokentv.gif")
             self.assertEqual(self.calls[start:], [("GET", "/app.json"), ("GET", "/album.json"), ("GET", "/theme_list.json"),
-                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.gif")])
+                                                  ("GET", "/set?img=%2Fimage%2Ftokentv.gif"),
+                                                  ("GET", "/delete?file=%2Fimage%2Ftokentv.jpg")])
 
             # Restoring puts the album back and leaves the rotation's theme alone.
             start = len(self.calls)
             display.restore(original)
             self.assertEqual(self.calls[start:], [("GET", "/theme_list.json"), ("GET", "/set?i_i=5&autoplay=1")])
             self.assertEqual((self.state["theme"], self.state["autoplay"]), (1, 1))
+
+    def test_a_change_of_picture_removes_our_stale_one_and_never_an_owners_photo(self):
+        # Seen on the owner's Ultra-V9.0.54 in a rotation (#12): a face switched away from, left in the album, still
+        # took some album turns. Starting with both of ours there, as a run before a face switch leaves them.
+        self.state["theme_list"] = {"list": "1,0,1,0,0,0,0", "sw_en": "1", "sw_i": "20"}
+        self.state["files"].update({"tokentv.jpg": b"OLD-PANEL", "tokentv.gif": b"GIF89a-OLD-ARCADE", "space man.gif": b"G"})
+        with serve(ultra_clock(self.state, self.calls)) as url:
+            display = open_display(url)
+            original = display.capture()
+            display.show(original, "tokentv.jpg", b"PANEL", "panel")
+            self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "space man.gif": b"G", "tokentv.jpg": b"PANEL"})
+            paths = [path for _, path in self.calls]
+            self.assertLess(paths.index("/set?img=%2Fimage%2Ftokentv.jpg"), paths.index("/delete?file=%2Fimage%2Ftokentv.gif"))
+
+            display.show(original, "tokentv.gif", b"GIF89a-ARCADE", "arcade")  # and back
+            self.assertEqual(self.state["files"], {"cat.jpg": b"CAT", "space man.gif": b"G", "tokentv.gif": b"GIF89a-ARCADE"})
+            display.show(original, "tokentv.gif", b"GIF89a-ARCADE-2", "arcade-2")  # a new reading, the same picture shown
+            self.assertEqual([path for _, path in self.calls if path.startswith("/delete")],
+                             ["/delete?file=%2Fimage%2Ftokentv.gif", "/delete?file=%2Fimage%2Ftokentv.jpg"])
+            self.assertEqual((self.state["theme"], self.state["img"]), (1, "/image/tokentv.gif"))  # the clock's theme
+
+    def test_a_removal_that_fails_leaves_ours_shown_and_is_tried_again_at_the_next_start(self):
+        for failure in ("error", "no answer"):
+            with self.subTest(failure=failure):
+                state = dict(self.state, files={"cat.jpg": b"CAT", "tokentv.gif": b"GIF89a-OLD-ARCADE"}, parts=[],
+                             delete_fails=failure)
+                with serve(ultra_clock(state, [])) as url:
+                    display = open_display(url)
+                    original = display.capture()
+                    display.show(original, "tokentv.jpg", b"PANEL", "panel")
+                    self.assertEqual((display.active, state["img"]), ("tokentv.jpg", "/image/tokentv.jpg"))
+                    self.assertIn("tokentv.gif", state["files"])
+
+                    state["delete_fails"] = None
+                    display = open_display(url)  # TokenTV started again, the same face
+                    display.show(original, "tokentv.jpg", b"PANEL", "panel")
+                    self.assertEqual(state["files"], {"cat.jpg": b"CAT", "tokentv.jpg": b"PANEL"})
 
     def test_a_rotation_that_is_off_or_skips_the_album_is_no_rotation(self):
         for theme_list in ({"list": "1,0,1,0,0,0,0", "sw_en": "0", "sw_i": "20"},  # Auto Switch off

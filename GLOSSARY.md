@@ -28,6 +28,13 @@ _Avoid_: slideshow (the album's autoplay between photos), carousel
 One way of drawing usage into a 240×240 picture, such as Arcade.
 _Avoid_: theme, skin
 
+**Owner's photo**:
+A picture in the clock's album that TokenTV did not write. TokenTV never deletes or changes one.
+_Avoid_: user image
+
+**Stale picture**:
+A picture TokenTV wrote for a face that is no longer chosen, still in the clock's album. It must never be shown; on the Ultra, TokenTV removes it.
+
 ### Readings
 
 **Used**:

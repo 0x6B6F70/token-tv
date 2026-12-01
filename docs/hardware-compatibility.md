@@ -87,13 +87,16 @@ card yet.
 | Date | 2026-11-19 |
 | Evidence | A photo of the clock and the upload receipt: [#13](https://github.com/click6067-ship-it/token-tv/issues/13) |
 
-TokenTV never flashes firmware and never deletes your photos. It uploads one picture, switches the
+TokenTV never flashes firmware and never deletes your own photos. It uploads one picture, switches the
 clock to its photo theme, and `token-tv run --restore-display` puts the original theme back.
 
-On the SmallTV-Ultra, TokenTV also turns the album's autoplay off while it is showing. Restoring puts
-the theme and autoplay back, but there is no known way to read which photo was selected before, so
-TokenTV's picture can stay in the album. Delete `tokentv.jpg` / `tokentv.gif` on the clock's image page
-if you want them gone.
+On the SmallTV-Ultra, TokenTV also turns the album's autoplay off while it is showing. Each time it
+changes which of its two pictures is shown (when it starts, and when you switch faces), it deletes its other
+one, `tokentv.jpg` or `tokentv.gif`, by that exact name: in the clock's own rotation a picture left from the
+old face still took some album turns. Your other photos are never touched, so don't name one of yours
+`tokentv.jpg` or `tokentv.gif`. Restoring puts the theme and autoplay back, but there is no known way to read
+which photo was selected before, so TokenTV's current picture stays in the album. Delete it on the clock's
+image page if you want it gone.
 
 The Ultra has one picture file, not the SD_PRO's three: each new animated face is written over the one the
 clock is playing, and TokenTV cannot list the Ultra's files to check that it arrived whole. This is how the
