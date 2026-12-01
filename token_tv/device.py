@@ -1,4 +1,5 @@
-"""Confirmed SD_PRO photo API, plus the SmallTV-Ultra image API. Never flash or delete existing photographs."""
+"""Confirmed SD_PRO photo API, plus the SmallTV-Ultra image API. Never flash, and never delete or change an owner's
+photo; on the Ultra, TokenTV's own stale picture is removed."""
 import ipaddress
 import json
 import re
@@ -290,6 +291,15 @@ class UltraDisplay(PhotoDisplay):
         if switch:
             self.request(f"/set?theme={self.PHOTO_THEME}")
         self.request("/set?img=" + quote("/image/" + name, safe=""))
+        # Our other picture, a face no longer chosen, still takes some album turns in the clock's rotation (#12):
+        # remove it by its exact name once ours is shown. A name the clock does not hold answers OK. One that fails
+        # is tried again at the next change of picture or start; ours is shown either way.
+        stale = {FILES[0]: FILES[1], FILES[1]: FILES[0]}.get(name)
+        if stale:
+            try:
+                self.request("/delete?file=" + quote("/image/" + stale, safe=""))
+            except (OSError, HTTPException):
+                pass
 
     def restore(self, original):
         # There is no known way to read the previously shown image, so only the album settings and theme return.
