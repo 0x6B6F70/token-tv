@@ -206,6 +206,71 @@ class KeychainTest(unittest.TestCase):
                 sources.claude_token(root)
 
 
+class RenewalTest(unittest.TestCase):
+    """refresh_with_cli on a Mac: the CLI must renew the same Keychain item TokenTV reads."""
+
+    def setUp(self):
+        self.home = temp_dir(self)
+        self.default = self.home / '.claude'
+
+    def renew(self, root, items):
+        """The first usage call answers 401, the CLI runs, then every call succeeds.
+        `items` maps each Keychain item that exists to whether it can be read.
+        Returns the CLI's home variables and the Keychain lookups made between the 401 and the CLI."""
+        cli = {}
+        refused = []
+        between = []
+
+        def keychain_or_cli(command, **kwargs):
+            if command[0] != 'security':
+                cli['env'] = kwargs['env']
+                return mock.Mock(returncode=0)
+            if refused and 'env' not in cli:
+                between.append(command)
+            service = command[command.index('-s') + 1]
+            if service not in items:
+                return mock.Mock(returncode=44, stdout='')  # not found
+            if not items[service]:
+                return mock.Mock(returncode=51, stdout='')  # found, but this program may not read it
+            return mock.Mock(returncode=0, stdout=json.dumps({'claudeAiOauth': {'accessToken': 'synthetic'}}))
+
+        def usage(url, headers=None):
+            if 'env' not in cli:
+                refused.append(url)
+                raise sources.HTTPError(url, 401, 'Unauthorized', {}, None)
+            return {'url': url}
+
+        with mock.patch.object(sources.sys, 'platform', 'darwin'), \
+                mock.patch.object(sources.subprocess, 'run', side_effect=keychain_or_cli), \
+                mock.patch.object(sources, 'json_get', side_effect=usage), \
+                mock.patch.dict(os.environ, {'HOME': str(self.home), 'USER': 'me', 'CLAUDE_CONFIG_DIR': '/elsewhere'}):
+            _, usage_reply = sources.claude_payload({'source_home': str(root), 'refresh_with_cli': True})
+        self.assertTrue(usage_reply['url'].endswith('/usage'))
+        # Only the home variables, so a failure never prints the rest of the environment.
+        return {key: cli['env'].get(key) for key in ('CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR')}, between
+
+    def test_everyday_login_is_renewed_as_the_terminal_does(self):
+        own = sources.keychain_services(self.default)[0]
+        # No item of its own, or one TokenTV cannot read: either way it read the everyday login.
+        for items in ({'Claude Code-credentials': True}, {own: False, 'Claude Code-credentials': True}):
+            with self.subTest(items=items):
+                env, _ = self.renew(self.default, items)
+                self.assertEqual(env, {'CLAUDE_CONFIG_DIR': None, 'CLAUDE_SECURESTORAGE_CONFIG_DIR': None})
+
+    def test_a_home_with_its_own_item_keeps_pointing_the_cli_at_it(self):
+        separate = self.home / 'claude-b'
+        for root, items in ((self.default, {sources.keychain_services(self.default)[0]: True,
+                                            'Claude Code-credentials': True}),
+                            (separate, {sources.keychain_services(separate)[0]: True})):
+            with self.subTest(root=root.name):
+                env, _ = self.renew(root, items)
+                self.assertEqual(env, {'CLAUDE_CONFIG_DIR': str(root), 'CLAUDE_SECURESTORAGE_CONFIG_DIR': str(root)})
+
+    def test_choosing_the_login_adds_no_keychain_lookup(self):
+        _, between = self.renew(self.default, {'Claude Code-credentials': True})
+        self.assertEqual(between, [])
+
+
 if __name__ == '__main__':
     unittest.main()
 

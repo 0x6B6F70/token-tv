@@ -43,3 +43,12 @@ The share of a limit's window already spent, as Claude's own usage panel shows i
 **Left**:
 The share of a limit's window still available (100 − Used), as Arcade's battery shows it.
 _Avoid_: remaining
+
+### Logins
+
+**Everyday login**:
+The login a person's own CLI uses when no separate home is given. TokenTV reads it and, when asked to, renews it in place, never in a copy.
+_Avoid_: default login, main login
+
+**Separate login**:
+A login kept in its own CLI home, apart from the everyday login, used only by the accounts that point there.
