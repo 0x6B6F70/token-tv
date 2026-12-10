@@ -94,6 +94,23 @@ def normalize_claude(data):
     return result
 
 
+def model_limit(data):
+    """Claude's weekly limit for one model (Fable) as a window labelled with the model's name, the fullest when the
+    reply has several; None without one. An extra beside the account's windows: one in an odd shape is left out."""
+    found = []
+    limits = data.get("limits")
+    for item in limits if isinstance(limits, list) else []:
+        if not isinstance(item, dict) or item.get("kind") != "weekly_scoped":
+            continue
+        scope = item.get("scope")
+        model = scope.get("model") if isinstance(scope, dict) else None
+        name = model.get("display_name") if isinstance(model, dict) else None
+        value = window(name, item.get("percent"), item.get("resets_at"), 10080)
+        if value and isinstance(name, str) and name.strip():
+            found.append(value)
+    return max(found, key=lambda value: value["used_percent"], default=None)
+
+
 def normalize_codex(data):
     result = []
     limits = part(data, "rateLimits")

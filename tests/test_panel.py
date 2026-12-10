@@ -54,12 +54,26 @@ class PanelContentTests(unittest.TestCase):
             ('Session (5hr)', None, False, 'Resets --'), ('Weekly (7 day)', None, False, 'Resets --')]})
         weekly_only = account('CLAUDE A', 'claude', [window('WEEK', 0, at(12, 4, 23, 0))])
         lines = panel_content(snapshot(weekly_only), NOW)['full']['lines']
-        self.assertEqual([(line[0], line[1]) for line in lines], [('Session (5hr)', None), ('Weekly (7 day)', 0)])
+        self.assertEqual([(line[0], line[1]) for line in lines], [('Weekly (7 day)', 0)])  # no 5-hour limit: no line
 
     def test_an_old_reading_is_marked_old(self):
         content = panel_content(snapshot(dict(CLAUDE, status='stale'), dict(CODEX, status='stale')), NOW)
         self.assertEqual([line[2] for line in content['full']['lines']], [True, True])
         self.assertEqual(content['rows'][0][2], True)
+
+    def test_without_a_5_hour_limit_the_models_own_limit_takes_the_second_line(self):
+        fable = window('Fable', 40, at(12, 4, 23, 0))
+        claude = account('CLAUDE A', 'claude', [window('WEEK', 16, at(12, 4, 23, 0))])
+        content = panel_content(snapshot(dict(claude, model_limit=fable), CODEX), NOW)
+        self.assertEqual(content['full']['lines'], [('Weekly (7 day)', 16, False, 'Resets Fri 4 Dec 23:00'),
+                                                    ('Fable limit', 40, False, 'Resets Fri 4 Dec 23:00')])
+        self.assertEqual([row[0] for row in content['rows']], ['CODEX A'])
+        old = panel_content(snapshot(dict(claude, model_limit=fable, status='stale')), NOW)['full']['lines']
+        self.assertEqual([line[2] for line in old], [True, True])
+
+    def test_with_a_5_hour_limit_the_panel_stays_session_and_weekly(self):
+        with_limit = dict(CLAUDE, model_limit=window('Fable', 95, None))
+        self.assertEqual(panel_content(snapshot(with_limit, CODEX), NOW), panel_content(snapshot(CLAUDE, CODEX), NOW))
 
     def test_used_is_clamped_to_the_gauge(self):
         claude = account('CLAUDE A', 'claude', [window('5H', 130, None), window('WEEK', -5, None)])
@@ -114,6 +128,13 @@ class PanelPictureTests(unittest.TestCase):
         image = Image.open(io.BytesIO(frame))
         self.assertEqual((image.format, image.size), ('JPEG', (240, 240)))
         self.assertLess(len(frame), 60000)
+
+    def test_the_other_accounts_move_up_under_a_single_line(self):
+        weekly_only = account('CLAUDE A', 'claude', [window('WEEK', 16, None)])
+        image = Image.open(io.BytesIO(render_page(snapshot(weekly_only, CODEX), style='panel'))).convert('L')
+        lit = lambda top, bottom: image.crop((12, top, 228, bottom)).getextrema()[1] > 120
+        self.assertTrue(lit(96, 118))  # CODEX A, right under the one line
+        self.assertFalse(lit(146, 240))  # where it stands under two lines
 
     def test_the_picture_changes_with_the_numbers(self):
         one = render_page(snapshot(CLAUDE, CODEX), style='panel')

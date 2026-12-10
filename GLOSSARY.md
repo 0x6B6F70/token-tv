@@ -37,6 +37,10 @@ A picture TokenTV wrote for a face that is no longer chosen, still in the clock'
 
 ### Readings
 
+**Model limit**:
+A weekly limit that counts the use of one model only, such as Claude's Fable limit, beside the account's own weekly limit.
+_Avoid_: scoped limit, extra window
+
 **Used**:
 The share of a limit's window already spent, as Claude's own usage panel shows it.
 
