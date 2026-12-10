@@ -346,6 +346,8 @@ class UsageStore:
                     row["windows"] = previous["windows"]
                     if previous.get("reset_credits"):
                         row["reset_credits"] = previous["reset_credits"]
+                    if previous.get("model_limit"):
+                        row["model_limit"] = previous["model_limit"]
                     row["last_success_at"] = previous["last_success_at"]
                     row["identity_verified"] = previous.get("identity_verified", False)
                 # x3: the windows running out, for the battery to blink (a reading not in keeps the last good one's)

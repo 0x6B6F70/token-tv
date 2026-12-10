@@ -18,8 +18,8 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
-from token_tv.usage import (FormatChanged, normalize_claude, normalize_codex, normalize_codexbar, normalize_grok, part,
-                             reset_credits, timestamp, window)
+from token_tv.usage import (FormatChanged, model_limit, normalize_claude, normalize_codex, normalize_codexbar,
+                             normalize_grok, part, reset_credits, timestamp, window)
 from token_tv.display import STYLES
 
 CODEXBAR_SOURCES = {"auto", "web", "cli", "oauth", "api"}
@@ -460,6 +460,11 @@ def imported_row(account):
     credits = row.get("reset_credits")  # saved limit resets come across too
     if isinstance(credits, dict) and isinstance(credits.get("count"), int) and not isinstance(credits["count"], bool):
         clean["reset_credits"] = {"count": max(0, credits["count"]), "expires_at": timestamp(credits.get("expires_at"))}
+    limit = row.get("model_limit")  # and so does Claude's limit for one model
+    if isinstance(limit, dict) and isinstance(limit.get("label"), str):
+        item = window(limit["label"], limit.get("used_percent"), limit.get("resets_at"), limit.get("duration_minutes"))
+        if item:
+            clean["model_limit"] = item
     if time.time() - fetched > STALE_SECONDS:
         clean["status"] = "stale"
         clean["error_code"] = "laptop_offline"
@@ -497,6 +502,9 @@ def fetch_account(account):
             if not identity_matches(account["email"], email_from_profile(profile)):
                 raise SourceError("identity_mismatch")
             row["windows"] = normalize_claude(data)
+            limit = model_limit(data)
+            if limit:
+                row["model_limit"] = limit
             row["identity_verified"] = True
         elif account["provider"] == "codex":
             data = codex_payload(account)

@@ -774,8 +774,9 @@ def render_survival(snapshot):
     return render(snapshot)
 
 
-# Panel: Claude's own usage panel on the clock (Session (5hr) and Weekly (7 day), used and reset time), then one short
-# row per other account. The names are Claude's; the gauge is every face's ten cells in the shared level colours.
+# Panel: Claude's own usage panel on the clock (Session (5hr) and Weekly (7 day), used and reset time; without a 5-hour
+# limit, Weekly and the model limit), then one short row per other account. The names are Claude's; the gauge is every
+# face's ten cells in the shared level colours.
 PANEL_WINDOWS = (('5H', 'Session (5hr)'), ('WEEK', 'Weekly (7 day)'))
 PANEL_DAYS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
 PANEL_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
@@ -814,9 +815,12 @@ def panel_content(snapshot, now=None):
     full = None
     if first is not None:
         by_label = {value['label']: value for value in first['windows']}
+        named = [(name, by_label.get(label)) for label, name in PANEL_WINDOWS]
+        if has_reading(first) and '5H' not in by_label:  # no 5-hour limit on this account: no line for it
+            limit = first.get('model_limit')
+            named = named[1:] + ([(f"{limit['label']} limit", limit)] if limit else [])
         lines = []
-        for label, name in PANEL_WINDOWS:
-            value = by_label.get(label)
+        for name, value in named:
             lines.append((name, panel_used(value), bool(value) and first['status'] != 'ok',
                           panel_reset(value.get('resets_at') if value else None, now)))
         note = None if has_reading(first) else STATUS.get(first['status'], 'NO DATA')
@@ -862,8 +866,9 @@ def render_panel(snapshot):
             gauge(cv, (12, y + 23, 228, y + 29), used, panel_levels(used), gap=2, shape='round', radius=2,
                   track=PANEL_TRACK, empty='#3b4049', stale=old)
             cv.text((12, y + 34), reset, sans(11, 500), PANEL_DIM)
-        cv.draw.line((12, 140, 228, 140), fill=PANEL_RULE)
-        top = 150
+        rule = 36 + 52 * len(full['lines'])
+        cv.draw.line((12, rule, 228, rule), fill=PANEL_RULE)
+        top = rule + 10
     for i, (label, windows, old, provider, note) in enumerate(content['rows']):
         y = top + i * 28
         values = '   '.join(f'{name} {percent(used)}' for name, used in windows) or note or 'NO DATA'
